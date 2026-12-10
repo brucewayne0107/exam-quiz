@@ -24,7 +24,7 @@ function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch 
 function toast(t) { var e = $('toast'); e.textContent = t; e.className = 'on'; clearTimeout(toast.t); toast.t = setTimeout(function () { e.className = ''; }, 1600); }
 function esc(t) { return String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 function st() { return ST; }
-function persist() { save('eq_' + book, ST); }
+function persist() { save('eq_' + book, ST); dirty(); }
 
 // 题库是 gzip 后再按 KEY 异或的 .bin（挡简单爬虫；不是加密，和 export_quiz.py 的 KEY 一致）
 var KEY = 'lulu-exam-quiz-2026';
@@ -143,7 +143,7 @@ function pick(k) {
   var q = D.qs[pool[at]];
   if (picks[q.id]) { return; }
   picks[q.id] = k; ST.ans[q.id] = k;
-  if (k === q.a) { sesOk++; } else { sesBad++; ST.wrong[q.id] = 1; }
+  if (k === q.a) { sesOk++; } else { sesBad++; ST.wrong[q.id] = Date.now(); }
   persist();
   if (navigator.vibrate) { navigator.vibrate(k === q.a ? 15 : [20, 40, 20]); }
   drawQ(false);
@@ -166,10 +166,15 @@ document.addEventListener('click', function (e) {
   else if (t.id === 'bk') { home(); }
   else if (t.id === 'pv') { go(-1); }
   else if (t.id === 'nx') { go(1); }
-  else if (t.id === 'mk') { var id = D.qs[pool[at]].id; if (ST.wrong[id]) { delete ST.wrong[id]; toast('移出错题本'); } else { ST.wrong[id] = 1; toast('加入错题本'); } persist(); drawQ(false); }
+  else if (t.id === 'mk') { var id = D.qs[pool[at]].id; if (ST.wrong[id]) { delete ST.wrong[id]; (ST.rm = ST.rm || {})[id] = Date.now(); toast('移出错题本'); } else { ST.wrong[id] = Date.now(); toast('加入错题本'); } persist(); drawQ(false); }
   else if (t.dataset.ai) { askAI(t.dataset.ai); }
   else if (t.id === 'exp') { exportProg(); }
   else if (t.id === 'imp') { importProg(); }
+  else if (t.id === 'acct') { $('acctp').hidden = !$('acctp').hidden; drawAcct(); }
+  else if (t.id === 'lgin') { login(); }
+  else if (t.id === 'synow') { sync(false); }
+  else if (t.id === 'pwchg') { changePw(); }
+  else if (t.id === 'lgout') { logout(); }
 });
 document.addEventListener('change', function (e) { if (e.target.id === 'aisel') { aiTo = e.target.value; save('eq_ai', aiTo); } });
 // 左右滑切题（横向位移明显大于纵向时才算，表格横向滚动不触发）
@@ -202,11 +207,152 @@ function importProg() {
       Object.keys(src.wrong && typeof src.wrong === 'object' ? src.wrong : {}).forEach(function (k) { if (ID.test(k)) { cur.wrong[k] = 1; } });
       save('eq_' + b, cur);
     });
-    toast('导入了 ' + n + ' 题的记录'); openBook(book);
+    toast('导入了 ' + n + ' 题的记录'); openBook(book); dirty();
   } catch (e) { toast('格式不对'); }
 }
 
 getJSON('data/books.json').then(function (b) {
   BOOKS = b;
   var last = load('eq_book', ''); openBook(BOOKS.some(function (x) { return x.id === last; }) ? last : BOOKS[0].id);
+  drawAcct(); sync(true);
 }, function () { $('sum').innerHTML = '<div class="empty">题库加载失败，检查网络后刷新</div>'; });
+
+// ── 云端存进度（Supabase）────────────────────────────────────────────
+// 没登录：和以前一样只存本机。登录后：本机照常即时保存，另外每次答题后几秒、切走 / 切回页面时，
+// 把本机和云端的进度合并后存回云端。合并规则：做过的题取并集；错题本按「加入 / 移出」的时间，后发生的算数。
+// 账户只能由作者在 Supabase 后台建（后台已关闭注册），密码只存在 Supabase（加盐哈希），不在网页代码里。
+var SB = window.EQ_SYNC || {}, SYNC_ON = !!(SB.url && SB.key);
+var auth = load('eq_auth', null), lastSync = load('eq_synced', 0), syncing = null, ver = 0, syncT = 0;
+var QID = /^[A-Z]\d{2}-\d{3}$/, QKEY = /^[A-F]$/;
+function isObj(x) { return !!x && typeof x === 'object' && !Array.isArray(x); }
+function sbFetch(path, o) {
+  o = o || {};
+  var h = { apikey: SB.key, 'Content-Type': 'application/json' };
+  if (o.tok) { h.Authorization = 'Bearer ' + o.tok; }
+  if (o.prefer) { h.Prefer = o.prefer; }
+  return fetch(SB.url.replace(/\/+$/, '') + path, { method: o.m || 'GET', headers: h, body: o.body ? JSON.stringify(o.body) : undefined, cache: 'no-store', credentials: 'omit' }).then(function (r) {
+    return r.text().then(function (t) {
+      var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {}
+      if (!r.ok) { var er = new Error((j && (j.error_description || j.msg || j.message)) || ('HTTP ' + r.status)); er.status = r.status; er.code = j && (j.error_code || j.error); throw er; }
+      return j;
+    });
+  });
+}
+function setAuth(j, name) {
+  auth = { at: j.access_token, rt: j.refresh_token, exp: Date.now() + ((j.expires_in || 3600) - 120) * 1000, uid: (j.user && j.user.id) || (auth && auth.uid), name: name || (auth && auth.name) || '' };
+  save('eq_auth', auth);
+}
+function dropAuth() { auth = null; save('eq_auth', null); drawAcct(); }
+function token() {
+  if (!auth) { return Promise.reject(new Error('没登录')); }
+  if (Date.now() < auth.exp) { return Promise.resolve(auth.at); }
+  return sbFetch('/auth/v1/token?grant_type=refresh_token', { m: 'POST', body: { refresh_token: auth.rt } }).then(function (j) { setAuth(j); return auth.at; }, function (e) {
+    // 只有服务器明确说登录失效才退出；断网之类的保留登录，下次再试
+    if (e.status === 400 || e.status === 401 || e.status === 403) { dropAuth(); toast('登录过期了，请重新登录'); }
+    throw e;
+  });
+}
+function cleanBook(x) {
+  var o = { ans: {}, wrong: {}, rm: {} };
+  if (!isObj(x)) { return o; }
+  if (isObj(x.ans)) { Object.keys(x.ans).forEach(function (k) { if (QID.test(k) && QKEY.test(String(x.ans[k]))) { o.ans[k] = String(x.ans[k]); } }); }
+  ['wrong', 'rm'].forEach(function (f) { if (isObj(x[f])) { Object.keys(x[f]).forEach(function (k) { var v = +x[f][k]; if (QID.test(k) && v > 0) { o[f][k] = v; } }); } });
+  return o;
+}
+function mergeBook(local, cloud) {
+  var a = cleanBook(local), b = cleanBook(cloud), o = { ans: {}, wrong: {}, rm: {} }, ids = {};
+  Object.keys(b.ans).forEach(function (k) { o.ans[k] = b.ans[k]; });
+  Object.keys(a.ans).forEach(function (k) { o.ans[k] = a.ans[k]; }); // 同一题两边答案不同，以这台设备为准
+  [a, b].forEach(function (s) { Object.keys(s.wrong).concat(Object.keys(s.rm)).forEach(function (k) { ids[k] = 1; }); });
+  Object.keys(ids).forEach(function (k) {
+    var add = Math.max(a.wrong[k] || 0, b.wrong[k] || 0), del = Math.max(a.rm[k] || 0, b.rm[k] || 0);
+    if (add > del) { o.wrong[k] = add; } else if (del) { o.rm[k] = del; }
+  });
+  return o;
+}
+function dirty() { ver++; if (SYNC_ON && auth) { clearTimeout(syncT); syncT = setTimeout(function () { sync(true); }, 4000); } }
+function sync(quiet) {
+  if (!SYNC_ON || !auth || !BOOKS.length) { return Promise.resolve(false); }
+  if (syncing) { return syncing; }
+  clearTimeout(syncT); syncT = 0;
+  var tok, v0, uid = auth.uid;
+  syncing = token().then(function (t) {
+    tok = t;
+    return sbFetch('/rest/v1/progress?select=data&user_id=eq.' + encodeURIComponent(uid), { tok: tok });
+  }).then(function (rows) {
+    var cloud = rows && rows[0] && isObj(rows[0].data) ? rows[0].data : {}, all = {};
+    // 云端里有、这里已经没有的书也原样留着
+    Object.keys(cloud).forEach(function (k) { if (/^[A-Za-z0-9_]{1,40}$/.test(k)) { all[k] = cleanBook(cloud[k]); } });
+    BOOKS.forEach(function (b) { all[b.id] = mergeBook(load('eq_' + b.id, null), cloud[b.id]); save('eq_' + b.id, all[b.id]); });
+    if (book && all[book]) { ST = all[book]; }
+    v0 = ver;
+    return sbFetch('/rest/v1/progress?on_conflict=user_id', { m: 'POST', tok: tok, prefer: 'resolution=merge-duplicates,return=minimal', body: { user_id: uid, data: all, updated_at: new Date().toISOString() } });
+  }).then(function () {
+    lastSync = Date.now(); save('eq_synced', lastSync);
+    if (D && $('q').hidden) { drawHome(); }
+    if (ver !== v0) { dirty(); } // 同步途中又答了题，过几秒再同步一次
+    if (!quiet) { toast('已同步'); }
+    return true;
+  }, function (e) {
+    if (!quiet) { toast('同步失败：' + e.message); }
+    return false;
+  }).then(function (ok) { syncing = null; drawAcct(); return ok; });
+  drawAcct();
+  return syncing;
+}
+function login() {
+  var u = $('lu').value.trim(), p = $('lp').value;
+  if (!u || !p) { toast('请填账户和密码'); return; }
+  if (u.indexOf('@') < 0 && SB.domain) { u = u.toLowerCase() + '@' + SB.domain; }
+  $('lgin').disabled = true;
+  sbFetch('/auth/v1/token?grant_type=password', { m: 'POST', body: { email: u, password: p } }).then(function (j) {
+    setAuth(j, u.replace(/@.*/, '')); $('acctp').hidden = true; toast('登录成功，正在同步…');
+    return sync(false);
+  }, function (e) {
+    toast(e.status === 400 ? '账户或密码不对' : (e.status === 429 ? '试太多次了，过一会再试' : '登录失败：' + e.message));
+  }).then(function () { var b = $('lgin'); if (b) { b.disabled = false; } drawAcct(); });
+}
+function changePw() {
+  var p = $('np').value;
+  if (p.length < 8) { toast('新密码至少 8 位'); return; }
+  token().then(function (t) { return sbFetch('/auth/v1/user', { m: 'PUT', tok: t, body: { password: p } }); }).then(function () { $('np').value = ''; toast('密码改好了'); }, function (e) { toast('改密码失败：' + e.message); });
+}
+function logout() {
+  // 先把这台设备的进度存上云端，成功了才清掉本机进度（免得下一个人登录时混进来）
+  sync(true).then(function (ok) {
+    if (!ok && !window.confirm('现在同步不上云端。仍然退出的话，这台设备上还没同步的进度会丢。确定退出？')) { return; }
+    var tok = auth && auth.at;
+    if (tok) { sbFetch('/auth/v1/logout', { m: 'POST', tok: tok }).catch(function () {}); }
+    BOOKS.forEach(function (b) { try { localStorage.removeItem('eq_' + b.id); } catch (e) {} });
+    try { localStorage.removeItem('eq_synced'); } catch (e) {}
+    save('eq_ses', null); lastSync = 0;
+    dropAuth(); $('acctp').hidden = true; toast('已退出'); openBook(book);
+  });
+}
+function hm(t) { var d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+function drawAcct() {
+  var b = $('acct'), p = $('acctp');
+  if (!SYNC_ON) { b.hidden = true; p.hidden = true; return; }
+  b.hidden = false;
+  b.className = 'acct' + (auth ? ' in' : '');
+  b.textContent = auth ? (syncing ? '⟳ ' : '☁ ') + (auth.name || '已登录') : '登录存进度';
+  $('where').textContent = auth ? '进度存在云端，换手机登录也在' : '进度只存在这台手机的浏览器里';
+  if (p.hidden) { return; }
+  if (!auth) {
+    if ($('lu')) { return; } // 正在输入，别重画
+    p.innerHTML = '<input id="lu" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="账户（例如 quiz01）">' +
+      '<input id="lp" type="password" autocomplete="current-password" placeholder="密码">' +
+      '<div class="btns"><button class="pri" id="lgin">登录</button></div>' +
+      '<div class="hint">只有作者开通的账户能登录。没有账户也能照常做题，进度存在这台设备上；登录后会和云端合并。</div>';
+  } else {
+    p.innerHTML = '<div>账户 <b>' + esc(auth.name) + '</b> · ' + (syncing ? '正在同步…' : (lastSync ? '上次同步 ' + hm(lastSync) : '还没同步')) + '</div>' +
+      '<div class="btns" style="margin:10px 0"><button class="pri" id="synow"' + (syncing ? ' disabled' : '') + '>立即同步</button><button id="lgout">退出登录</button></div>' +
+      '<input id="np" type="password" autocomplete="new-password" placeholder="新密码（至少 8 位）"><div class="btns"><button id="pwchg">改密码</button></div>' +
+      '<div class="hint">退出登录会先同步，再清掉这台设备上的进度。</div>';
+  }
+}
+document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.id === 'lp') { login(); } });
+document.addEventListener('visibilitychange', function () {
+  if (document.visibilityState === 'hidden') { if (syncT) { sync(true); } }
+  else if (Date.now() - lastSync > 30000) { sync(true); }
+});

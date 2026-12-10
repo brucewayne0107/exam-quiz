@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://*.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noarchive, noai, noimageai">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -105,6 +105,16 @@ h2 { font-size: 14px; color: var(--t2); font-weight: 600; margin: 22px 0 8px; }
 #dock #nx { background: var(--accent); color: var(--accent-ink); }
 #toast { position: fixed; left: 50%; top: calc(16px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); padding: 8px 16px; border-radius: 99px; background: var(--t1); color: var(--bg); font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 9; }
 #toast.on { opacity: .92; }
+/* 账户 */
+.acct { flex: none; padding: 7px 12px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--t2); max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct.in { color: var(--accent); border-color: var(--accent); }
+.acctp { margin-top: 0; margin-bottom: 12px; font-size: 14px; }
+.acctp input { display: block; width: 100%; font: inherit; font-size: 16px; color: var(--t1); background: var(--fill); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+.acctp .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.acctp .btns button { flex: 1; padding: 10px 12px; border-radius: 12px; background: var(--fill); font-weight: 600; }
+.acctp .btns button.pri { background: var(--accent); color: var(--accent-ink); }
+.acctp .btns button:disabled { opacity: .5; }
+.acctp .hint { font-size: 12px; color: var(--t2); margin-top: 8px; }
 footer { margin-top: 28px; font-size: 12px; color: var(--t3); line-height: 1.6; }
 footer a { color: var(--t2); }
 </style>
@@ -112,7 +122,8 @@ footer a { color: var(--t2); }
 <body>
 <main>
   <section id="home">
-    <header><div><h1>CPA 刷题</h1><div class="sub">进度只存在这台手机的浏览器里</div></div></header>
+    <header><div><h1>CPA 刷题</h1><div class="sub" id="where">进度只存在这台手机的浏览器里</div></div><button class="acct" id="acct" hidden></button></header>
+    <div class="sum acctp" id="acctp" hidden></div>
     <div id="books"></div>
     <div class="note">⚠️ 题目和解析由 AI 生成，<b>未经专业人士逐题审核</b>，可能有错；准则和数字以 AICPA 官方资料为准。发现错误欢迎 <a href="https://github.com/brucewayne0107/exam-quiz/issues" target="_blank" rel="noopener">反馈</a>（每道题下面也有反馈入口）。</div>
     <div class="sum" id="sum"></div>
@@ -129,6 +140,7 @@ footer a { color: var(--t2); }
 </main>
 <div id="dock" hidden><div class="in"><button id="pv">上一题</button><button id="mk">★ 错题</button><button id="nx">下一题</button></div></div>
 <div id="toast"></div>
+<script src="config.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
