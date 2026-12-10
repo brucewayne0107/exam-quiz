@@ -303,6 +303,7 @@ function sync(quiet) {
 function login() {
   var u = $('lu').value.trim(), p = $('lp').value;
   if (!u || !p) { toast('请填账户和密码'); return; }
+  if (u.indexOf('@') < 0 && SB.domain) { u = u.toLowerCase() + '@' + SB.domain; }
   $('lgin').disabled = true;
   sbFetch('/auth/v1/token?grant_type=password', { m: 'POST', body: { email: u, password: p } }).then(function (j) {
     setAuth(j, u.replace(/@.*/, '')); $('acctp').hidden = true; toast('登录成功，正在同步…');
@@ -339,7 +340,7 @@ function drawAcct() {
   if (p.hidden) { return; }
   if (!auth) {
     if ($('lu')) { return; } // 正在输入，别重画
-    p.innerHTML = '<input id="lu" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="账户（邮箱）">' +
+    p.innerHTML = '<input id="lu" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="账户（例如 quiz01）">' +
       '<input id="lp" type="password" autocomplete="current-password" placeholder="密码">' +
       '<div class="btns"><button class="pri" id="lgin">登录</button></div>' +
       '<div class="hint">只有作者开通的账户能登录。没有账户也能照常做题，进度存在这台设备上；登录后会和云端合并。</div>';

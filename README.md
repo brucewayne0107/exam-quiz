@@ -13,9 +13,9 @@
 1. 在 Supabase 建一个项目（免费版；地区选离用户近的）。
 2. SQL Editor → 粘贴 `supabase/setup.sql` 整段 → Run（建 `progress` 表，开 RLS：每人只能读写自己那一行）。
 3. Authentication → Sign In / Providers → 关掉 **Allow new users to sign up**。
-4. Project Settings → API Keys：把 Project URL 和 **publishable key**（或旧的 anon key）填进 `config.js`。**不要**填 secret / service_role key。
+4. Project Settings → API Keys：把 Project URL 和 **publishable key**（或旧的 anon key）填进 `config.js`。**不要**填 secret / service_role key。（已设好：项目 `exam-quiz`，ref `sukpuxmpicjryzhnzkst`。）
 
-加账户：Authentication → Users → Add user → Create new user，填邮箱 + 密码，勾 **Auto Confirm User**。邮箱不用真能收信，只是登录名。把密码私下发给对方（微信 / 当面），对方登录后可以在「☁ 账户」面板里自己改密码。
+加账户：Authentication → Users → Add user → Create new user，邮箱填 `名字@exam-quiz.local`（`config.js` 的 domain）+ 密码，勾 **Auto Confirm User**。登录时只输「名字」就行，会自动补上后缀；邮箱不用真能收信。把密码私下发给对方（微信 / 当面），对方登录后可以在「☁ 账户」面板里自己改密码。
 
 忘了密码：在 SQL Editor 运行
 `update auth.users set encrypted_password = crypt('新密码', gen_salt('bf')) where email = '对方邮箱';`
