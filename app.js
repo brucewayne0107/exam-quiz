@@ -40,7 +40,7 @@ function getJSON(u) { return fetch(u).then(function (r) { if (!r.ok) { throw new
 function openBook(b) {
   book = b; save('eq_book', b);
   ST = load('eq_' + b, { ans: {}, wrong: {} });
-  drawBooks(); $('sum').innerHTML = '<div class="empty">加载题库…</div>'; $('chs').innerHTML = '';
+  drawBooks(); vzLoad(b); $('sum').innerHTML = '<div class="empty">加载题库…</div>'; $('chs').innerHTML = '';
   getBook(b).then(function (d) { if (book !== b) { return; } D = d; drawHome(); restoreSes(); }, function () { $('sum').innerHTML = '<div class="empty">题库加载失败，检查网络后刷新</div>'; });
 }
 function drawBooks() {
@@ -100,6 +100,7 @@ function drawQ(top) {
   });
   if (p) {
     h += '<div class="vd ' + (p === q.a ? 'ok">✓ 答对了' : 'bad">✗ 你选 ' + p + '，正确答案 ' + q.a) + '</div>';
+    h += vzHTML(q.id, false);
     if (q.tp) { h += '<div class="tp">考点：' + esc(q.tp) + '</div>'; }
     h += '<div class="md">' + clean(q.x) + '</div>';
   }
@@ -153,9 +154,9 @@ function go(d) {
   var n = at + d;
   if (n < 0) { return; }
   if (n >= pool.length) { toast('这一组做完了：对 ' + sesOk + '，错 ' + sesBad); home(); return; }
-  at = n; drawQ(true);
+  at = n; vzClose(); drawQ(true);
 }
-function home() { save('eq_ses', null); $('home').hidden = false; $('q').hidden = true; $('dock').hidden = true; drawHome(); window.scrollTo(0, 0); }
+function home() { vzClose(); save('eq_ses', null); $('home').hidden = false; $('q').hidden = true; $('dock').hidden = true; drawHome(); window.scrollTo(0, 0); }
 
 document.addEventListener('click', function (e) {
   var t = e.target.closest('button'); if (!t) { return; }
@@ -176,7 +177,7 @@ document.addEventListener('change', function (e) { if (e.target.id === 'aisel') 
 var sx = 0, sy = 0, sok = false;
 document.addEventListener('touchstart', function (e) { if ($('q').hidden) { return; } var t = e.touches[0]; sx = t.clientX; sy = t.clientY; sok = !e.target.closest('table'); }, { passive: true });
 document.addEventListener('touchend', function (e) {
-  if ($('q').hidden || !sok) { return; }
+  if ($('q').hidden || !sok || !$('vzp').hidden) { return; }
   var t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
   if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2) { go(dx < 0 ? 1 : -1); }
 }, { passive: true });
