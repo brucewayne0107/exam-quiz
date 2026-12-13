@@ -74,8 +74,16 @@ function vzVs(g) {
   return h + '</table>' + (typeof hl === 'number' && g.h && g.h[hl] ? '<div class="vz-note">本题 = <b>' + esc(g.h[hl]) + '</b></div>' : '') + '</div>';
 }
 function vzBox(g) { return '<div class="vz-box"><div class="vz-fx">' + esc(g.f) + '</div>' + (g.n ? '<div class="vz-note">' + esc(g.n) + '</div>' : '') + '</div>'; }
-var VZ_DRAW = { flow: vzFlow, line: vzLine, calc: vzCalc, bar: vzBar, vs: vzVs, box: vzBox };
-var VZ_NAME = { flow: '判断路径', line: '时间线', calc: '计算', bar: '拆分', vs: '对比', box: '公式 / 规则' };
+function vzJe(g) {
+  var h = '<div class="vz-je"><table>';
+  (g.rows || []).forEach(function (r) {
+    var dr = r.dr !== undefined;
+    h += '<tr class="' + (dr ? 'dr' : 'cr') + '"><td class="a">' + (dr ? 'Dr ' : 'Cr ') + esc(dr ? r.dr : r.cr) + '</td><td class="n">' + (dr ? vzNum(r.v) : '') + '</td><td class="n">' + (dr ? '' : vzNum(r.v)) + '</td></tr>';
+  });
+  return h + '</table></div>';
+}
+var VZ_DRAW = { je: vzJe, flow: vzFlow, line: vzLine, calc: vzCalc, bar: vzBar, vs: vzVs, box: vzBox };
+var VZ_NAME = { je: '分录', flow: '判断路径', line: '时间线', calc: '计算', bar: '拆分', vs: '对比', box: '公式 / 规则' };
 function vzHTML(id, big) {
   var v = VZ[id]; if (!v) { return ''; }
   var h = '<div class="vz' + (big ? ' big' : '') + '"><div class="vz-hd"><span>图解</span>' + (big ? '' : '<button data-vz="1">放大 ⤢</button>') + '</div>';
